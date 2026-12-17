@@ -9,7 +9,7 @@
   "dependencies": {
     "@openrouter/sdk": "^1.2.71",
     "open-harness-ts": "file:../..",
-    "typescript-json-schema": "^0.68.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "tsx": "^4.23.12"

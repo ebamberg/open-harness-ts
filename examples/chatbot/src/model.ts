@@ -1,5 +1,8 @@
 
+import { z } from 'zod';
 
-export interface SimpleResponse {
-    answer: string;
-}
+export const SimpleResponseSchema = z.strictObject({
+    answer: z.string(),
+});
+
+export type SimpleResponse = z.infer<typeof SimpleResponseSchema>;

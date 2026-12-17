@@ -1,5 +1,5 @@
 import { initOpenTelemetry, withTrace, log } from 'open-harness-ts';
-import { SimpleResponse } from './model.js';
+import { SimpleResponse, SimpleResponseSchema } from './model.js';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'readline/promises';
 import { askForInput, displayAnswer } from './chatinterface/chatinterface.js';
@@ -19,7 +19,7 @@ const handleUserInput = (message: string) => {
             interrupted=true;
             return { answer: "bye bye" };
           } else {
-            return llm_execute(history, normalizedMessage, "SimpleResponse", tools);
+            return llm_execute(history, normalizedMessage, "SimpleResponse", SimpleResponseSchema, tools);
           }
           
       };

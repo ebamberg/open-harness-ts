@@ -1,8 +1,7 @@
 
 import {OpenRouter} from '@openrouter/sdk';
 import { SendChatCompletionRequestResponse } from '@openrouter/sdk/models/operations';
-import * as TJS from "typescript-json-schema";
-import { resolve } from "path";
+import { z } from 'zod';
 import { ChatMessages, ChatToolCall, ChatToolMessage } from '@openrouter/sdk/models';
 import { ToolDefinition } from './tools/tools.js';
 import { withRetryOnError, withTrace, withTraceRequest, log } from 'open-harness-ts';
@@ -44,30 +43,9 @@ export class LLMError extends Error {
 export class ToolCallError extends LLMError {  
 }
 
-export function generateJsonSchema(typename: string): TJS.Definition {
-    const compilerOptions: TJS.CompilerOptions = {
-        strictNullChecks: true,
-    };
-    const program = TJS.getProgramFromFiles(
-        [resolve("src/model.ts")],
-        compilerOptions,
-        "./src",
-    );
-    let schema =TJS.generateSchema(program, typename, {
-        required: true,
-        ref: false,
-    });
-    if (schema) {
-        schema.additionalProperties = false;
-        return schema;
-    } else {
-        throw new Error("Failed to generate schema");
-    }
-}
-
-export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: string, output_typename: string, tools: Array<ToolDefinition> = []): Promise<Type> {
+export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: string, output_typename: string, outputSchema: z.ZodType<Type>, tools: Array<ToolDefinition> = []): Promise<Type> {
     return with_history_lock(targetHistory, async () => {
-        const my_schema = generateJsonSchema(output_typename);
+        const my_schema = z.toJSONSchema(outputSchema);
         const tools_schemas = tools.map((tool) => tool.schema);
         let turns = 0;
 
@@ -120,7 +98,7 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
                 if (typeof responseMessage.content !== 'string') {
                     throw new LLMError('Expected the LLM response content to be a JSON string');
                 }
-                const parsedResponse = JSON.parse(responseMessage.content);
+                const parsedResponse = outputSchema.parse(JSON.parse(responseMessage.content));
                 log.success('LLM', 'final answer:');
                 log.json(parsedResponse);
                 return parsedResponse;
