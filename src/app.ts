@@ -2,7 +2,7 @@ import { initOpenTelemetry, shutdownOpenTelemetry, withTrace } from './observabi
 import {SimpleResponse} from './model';
 import { readFileSync} from 'fs';
 import { createInterface } from 'readline/promises';
-import { askForInput, displayAnswerAsSpeech } from './chatinterface/chatinterface';
+import { askForInput, displayAnswer, displayAnswerAsSpeech } from './chatinterface/chatinterface';
 import { history, initialize_history } from './chathistory/chathistory';
 import { call_llm } from './openrouter';
 import { ToolDefinition } from './tools/tools';
@@ -28,7 +28,7 @@ const handleUserInput = (message: string) => {
 async function main() {
     log.info("App", "starting typescript example.......");
 
-  initOpenTelemetry("knowledgebasereader","0.0.1");
+  initOpenTelemetry("Harness-ts-example-bot","0.0.1");
   initialize_history(systemPrompt);
 
 
@@ -44,7 +44,7 @@ async function main() {
 
       await askForInput(terminal)
         .then( handleUserInput )
-        .then( displayAnswerAsSpeech)
+        .then( displayAnswer)
         .catch( error=> log.error("Chatbot", "I couldn't get an answer. Please try again.", error) ) ;
     }
   } finally {
