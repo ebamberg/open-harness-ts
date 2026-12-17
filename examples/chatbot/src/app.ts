@@ -1,15 +1,14 @@
-import { initOpenTelemetry, shutdownOpenTelemetry, withTrace } from './observability/otel';
-import {SimpleResponse} from './model';
-import { readFileSync} from 'fs';
+import { initOpenTelemetry, withTrace, log } from 'open-harness-ts';
+import { SimpleResponse } from './model.js';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'readline/promises';
-import { askForInput, displayAnswer, displayAnswerAsSpeech } from './chatinterface/chatinterface';
-import { history, initialize_history } from './chathistory/chathistory';
-import { call_llm } from './openrouter';
-import { ToolDefinition } from './tools/tools';
-import { current_date_time } from './tools/standard_tools';
-import { log } from './logger';
+import { askForInput, displayAnswer } from './chatinterface/chatinterface.js';
+import { history, initialize_history } from './chathistory/chathistory.js';
+import { call_llm } from './openrouter.js';
+import { ToolDefinition } from './tools/tools.js';
+import { current_date_time } from './tools/standard_tools.js';
 
-const systemPrompt = readFileSync('src/prompts/system_prompt.md', 'utf8');
+const systemPrompt = readFileSync(new URL('./prompts/system_prompt.md', import.meta.url), 'utf8');
 const llm_execute = withTrace("chatbot llm", call_llm<SimpleResponse>);
 const tools: ToolDefinition[] = [current_date_time];
 let interrupted =false;
@@ -28,7 +27,7 @@ const handleUserInput = (message: string) => {
 async function main() {
     log.info("App", "starting typescript example.......");
 
-  initOpenTelemetry("Harness-ts-example-bot","0.0.1");
+  initOpenTelemetry("Open-harness-ts-example-bot","0.0.1");
   initialize_history(systemPrompt);
 
 

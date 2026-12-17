@@ -1,5 +1,5 @@
-import { ChatContentItems, ChatToolMessage } from "@openrouter/sdk/models";
-import { ToolDefinition } from "./tools";
+import { ChatContentItems } from "@openrouter/sdk/models";
+import { ToolDefinition } from "./tools.js";
 
 
 export const current_date_time: ToolDefinition = {

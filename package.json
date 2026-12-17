@@ -1,4 +1,28 @@
 {
+  "name": "open-harness-ts",
+  "version": "1.0.0",
+  "description": "Reusable retry, tracing, and OpenTelemetry instrumentation for generative AI applications",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "workspaces": ["examples/chatbot"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run start --workspace examples/chatbot",
+    "test": "vitest run"
+  },
+  "author": "erik.bambeg@web.de",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@openrouter/sdk": "^1.2.71",
     "@opentelemetry/api": "^1.9.1",
@@ -7,31 +31,16 @@
     "@opentelemetry/resources": "^2.10.0",
     "@opentelemetry/sdk-metrics": "^2.11.0",
     "@opentelemetry/sdk-node": "^0.221.0",
-    "@opentelemetry/semantic-conventions": "^1.43.0",
-    "@typesafe-ai/sdk": "^0.6.0",
-    "gray-matter": "^4.0.3",
-    "tjs": "^7.0.0",
-    "tsx": "^4.23.12",
-    "typescript-json-schema": "^0.68.0"
+    "@opentelemetry/semantic-conventions": "^1.43.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
     "protobufjs@7.6.6": true,
     "@openrouter/sdk@1.5.254": true
-  },
-  "name": "harness-ts",
-  "version": "1.0.0",
-  "main": "index.js",
-  "scripts": {
-    "build": "tsc --noCheck",
-    "start": "tsx src/app.ts",
-    "test": "vitest run"
-  },
-  "author": "erik.bambeg@web.de",
-  "license": "Apache-2.0",
-  "description": "",
-  "devDependencies": {
-    "@types/node": "^26.6.3",
-    "vitest": "^5.0.3"
   }
 }

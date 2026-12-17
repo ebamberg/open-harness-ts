@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ChatMessages } from '@openrouter/sdk/models';
-import { add_to_history, history, initialize_history, with_history_lock } from './chathistory';
+import { add_to_history, history, initialize_history, with_history_lock } from './chathistory.js';
 
 function createDeferred() {
   let resolve!: () => void;

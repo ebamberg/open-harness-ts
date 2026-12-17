@@ -4,11 +4,9 @@ import { SendChatCompletionRequestResponse } from '@openrouter/sdk/models/operat
 import * as TJS from "typescript-json-schema";
 import { resolve } from "path";
 import { ChatMessages, ChatToolCall, ChatToolMessage } from '@openrouter/sdk/models';
-import { ToolDefinition } from './tools/tools';
-import { withTrace, withTraceRequest } from './observability/otel';
-import { withRetryOnError } from './harness/harness';
-import { add_to_history, with_history_lock } from './chathistory/chathistory';
-import { log } from './logger';
+import { ToolDefinition } from './tools/tools.js';
+import { withRetryOnError, withTrace, withTraceRequest, log } from 'open-harness-ts';
+import { add_to_history, with_history_lock } from './chathistory/chathistory.js';
 
 // const model = "openai/gpt-4o-mini"; // doesn't follows rules in the okf files+system prompt.
 // const model = "google/gemini-3-flash-preview"; // good but structured output fails often

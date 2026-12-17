@@ -1,0 +1,17 @@
+{
+  "name": "open-harness-ts-chatbot-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/app.ts"
+  },
+  "dependencies": {
+    "@openrouter/sdk": "^1.2.71",
+    "open-harness-ts": "file:../..",
+    "typescript-json-schema": "^0.68.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.12"
+  }
+}
