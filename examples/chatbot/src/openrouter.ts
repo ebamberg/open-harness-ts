@@ -3,7 +3,7 @@ import {OpenRouter} from '@openrouter/sdk';
 import { SendChatCompletionRequestResponse } from '@openrouter/sdk/models/operations';
 import { z } from 'zod';
 import { ChatMessages, ChatToolCall, ChatToolMessage } from '@openrouter/sdk/models';
-import { ToolDefinition } from './tools/tools.js';
+import { executeTool, ToolDefinition, toOpenRouterTool } from './tools/tools.js';
 import { withRetryOnError, withTrace, withTraceRequest, log } from 'open-harness-ts';
 import { add_to_history, with_history_lock } from './chathistory/chathistory.js';
 
@@ -46,7 +46,7 @@ export class ToolCallError extends LLMError {
 export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: string, output_typename: string, outputSchema: z.ZodType<Type>, tools: Array<ToolDefinition> = []): Promise<Type> {
     return with_history_lock(targetHistory, async () => {
         const my_schema = z.toJSONSchema(outputSchema);
-        const tools_schemas = tools.map((tool) => tool.schema);
+        const tools_schemas = tools.map(toOpenRouterTool);
         let turns = 0;
 
         add_to_history({ role: 'user', content: prompt }, targetHistory);
@@ -115,9 +115,7 @@ export function execute_tool_call(available_tools: Array<ToolDefinition>, tool: 
     if (tool.type == "function") {
         const tool_def = available_tools.find(t => tool.function.name == t.name);
         if (tool_def) {
-            const args = JSON.parse(tool.function.arguments);
-            log.step("Tool", `executing "${tool.function.name}" with args: ${JSON.stringify(args)}`);
-            const result = tool_def.callback({ ...args });
+            const result = executeTool(tool_def, tool.function.arguments);
             return {
                 role: "tool",
                 content: JSON.stringify(result),
