@@ -14,9 +14,13 @@ const model = "google/gemini-3.5-flash"
 // const model = "qwen/qwen3.8-27b"; // doesn't work at all
 const TEMPERATURE = 0.1;
 const MAX_TURNS = 20;
+
+
 export const client = new OpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY
 });
+
+
 export const send_chat_request = withTrace("ChatRequest "+model, 
                                 withRetryOnError(
                                     withTraceRequest(client.chat.send.bind(client.chat))
