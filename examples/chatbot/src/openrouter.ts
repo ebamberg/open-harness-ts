@@ -23,6 +23,17 @@ export const send_chat_request = withTrace("ChatRequest "+model,
                                 )
                             );
 
+export function stream_chat_request(messages: ChatMessages[]) {
+    return send_chat_request({
+        chatRequest: {
+            model,
+            messages,
+            temperature: TEMPERATURE,
+            stream: true,
+        },
+    });
+}
+
 export class LLMError extends Error {
 }
 

@@ -21,4 +21,22 @@ const sendChatRequest = withTrace(
 );
 ```
 
+For streaming requests, iterate the returned stream normally:
+
+```ts
+const stream = await sendChatRequest({
+  chatRequest: {
+    model: 'your-model',
+    messages: [{ role: 'user', content: 'Hello' }],
+    stream: true,
+  },
+});
+
+for await (const chunk of stream) {
+  process.stdout.write(JSON.stringify(chunk));
+}
+```
+
+Streaming telemetry follows consumption through completion, errors, or cancellation. Retries apply only before the stream is returned; the wrapper does not restart a stream after it has begun yielding chunks.
+
 Call `shutdownOpenTelemetry()` during application shutdown when the process lifecycle is managed by the host. The chatbot in [`examples/chatbot`](examples/chatbot) demonstrates the library in a runnable application.

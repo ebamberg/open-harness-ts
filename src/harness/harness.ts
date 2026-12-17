@@ -1,5 +1,5 @@
 import { RequestOptions } from '@openrouter/sdk/lib/sdks.js';
-import { ChatCompletionFn, NonStreamingChatCompletionRequest } from './types.js';
+import { ChatCompletionFn, ChatCompletionRequest } from './types.js';
 import { SpanStatusCode, trace, Tracer, metrics, Meter } from '@opentelemetry/api';
 import { root_meter } from '../observability/otel.js';
 import { log } from '../logger.js';
@@ -12,7 +12,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function withRetryOnError<F extends ChatCompletionFn<F>>(fn: F, maxRetries: number = MAX_RETRIES, initialBackoffMs: number = INITIAL_BACKOFF_MS, backoffMultiplier: number = BACKOFF_MULTIPLIER) {
 
-    return ( (request: NonStreamingChatCompletionRequest, options?: RequestOptions) => {
+    return ( (request: ChatCompletionRequest, options?: RequestOptions) => {
 
         const model = request.chatRequest.model ?? "unknown";
 
@@ -31,15 +31,15 @@ export function withRetryOnError<F extends ChatCompletionFn<F>>(fn: F, maxRetrie
             // the inner handle Error method
             const handleError = (error: unknown) => {
                 const errorType = (error as Error)?.name ?? "unknown";
-                if (attempt === MAX_RETRIES) {
+                if (attempt >= maxRetries) {
                     retryExhaustedCounter.add(1, { "gen_ai.request.model": model, "error.type": errorType });
-                    log.error("Retry", `giving up after ${MAX_RETRIES} attempts:`, error);
+                    log.error("Retry", `giving up after ${attempt + 1} attempts:`, error);
                     trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR, message: (error as Error).message });
                     throw error;
                 }
                 retryCounter.add(1, { "gen_ai.request.model": model, "error.type": errorType, "retry.attempt": attempt });
                 trace.getActiveSpan()?.addEvent("retry.error", { "error.message": (error as Error).message, "retry.attempt": attempt });
-                log.warn("Retry", `attempt ${attempt + 1}/${MAX_RETRIES} failed, retrying in ${backoffMs}ms...`, error);
+                log.warn("Retry", `attempt ${attempt + 1}/${maxRetries + 1} failed, retrying in ${backoffMs}ms...`, error);
             };
 
             try {
@@ -49,21 +49,17 @@ export function withRetryOnError<F extends ChatCompletionFn<F>>(fn: F, maxRetrie
                     // async fn: retries happen in the rejection handler instead of a catch block
                     return response.catch((error) => {
                         handleError(error);
-                        return sleep(backoffMs).then(() => attemptCall(attempt + 1, backoffMs * BACKOFF_MULTIPLIER));
+                        return sleep(backoffMs).then(() => attemptCall(attempt + 1, backoffMs * backoffMultiplier));
                     }) as ReturnType<F>;
                 }
 
                 return response;
             } catch (error) {
                 handleError(error);
-                // wait for backoffMs before retrying. typsecript doesn't allow await in a non-async function, so we wrap the sleep in an async IIFE
-                 (async () => { 
-                    await new Promise(f => setTimeout(f, backoffMs));
-                 })();
-                return attemptCall(attempt + 1, backoffMs * BACKOFF_MULTIPLIER);
+                     return sleep(backoffMs).then(() => attemptCall(attempt + 1, backoffMs * backoffMultiplier)) as ReturnType<F>;
             }
         };
 
-        return attemptCall(0, INITIAL_BACKOFF_MS);
+        return attemptCall(0, initialBackoffMs);
     }) as F;
 }

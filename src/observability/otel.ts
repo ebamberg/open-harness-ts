@@ -4,10 +4,11 @@ import { resourceFromAttributes } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import { SpanStatusCode, trace, Tracer, metrics, Meter } from '@opentelemetry/api';
 import { RequestOptions } from '@openrouter/sdk/lib/sdks.js';
-import { ChatResult } from '@openrouter/sdk/models';
+import { ChatResult, ChatStreamChunk } from '@openrouter/sdk/models';
 import { MeterProvider, PeriodicExportingMetricReader, AggregationType } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
-import { ChatCompletionFn, NonStreamingChatCompletionRequest } from '../harness/types.js';
+import { ChatCompletionFn, ChatCompletionRequest } from '../harness/types.js';
+import { isReadableStream, observeReadableStream } from '../harness/stream.js';
 import { log } from '../logger.js';
 
 // Bucket boundaries tuned for LLM traffic (default OTel buckets are tuned for web request
@@ -109,7 +110,7 @@ export function initOpenTelemetry(appName: string, appVersion: string) {
 
 export function withTraceRequest<F extends ChatCompletionFn<F>>(fn: F) {
 
-    return ( (request: NonStreamingChatCompletionRequest, options?: RequestOptions) =>  {
+    return ( (request: ChatCompletionRequest, options?: RequestOptions) =>  {
 
         const currentSpan = trace.getActiveSpan();
         const model = request.chatRequest.model ?? "unknown";
@@ -148,29 +149,28 @@ export function withTraceRequest<F extends ChatCompletionFn<F>>(fn: F) {
         requestCounter.add(1, { "gen_ai.request.model": model });
 
         const startTime = performance.now();
-        const recordDuration = (status: "ok" | "error") => {
+        const recordDuration = (status: "ok" | "error" | "cancelled") => {
             durationHistogram.record((performance.now() - startTime) / 1000, {
                 "gen_ai.request.model": model,
                 "gen_ai.response.status": status,
             });
         };
 
-        const reportResponse = (resp: ChatResult) => {
-            const totalTokens = resp.usage?.totalTokens ?? 0;
-            const cost = resp.usage?.cost ?? 0;
-
+        const reportUsage = (usage: ChatResult['usage'], responseId?: string, responseModel?: string, finishReason?: string) => {
+            const totalTokens = usage?.totalTokens ?? 0;
+            const cost = usage?.cost ?? 0;
             if (currentSpan) {
-                currentSpan.setAttribute("gen_ai.response.id", resp.id);
-                currentSpan.setAttribute("gen_ai.response.model", resp.model);
-                currentSpan.setAttribute("gen_ai.response.finish_reason", resp.choices[0].finishReason ?? "unknown");
-                currentSpan.setAttribute("gen_ai.response.usage", JSON.stringify(resp.usage ?? {}));
+                responseId && currentSpan.setAttribute("gen_ai.response.id", responseId);
+                responseModel && currentSpan.setAttribute("gen_ai.response.model", responseModel);
+                currentSpan.setAttribute("gen_ai.response.finish_reason", finishReason ?? "unknown");
+                currentSpan.setAttribute("gen_ai.response.usage", JSON.stringify(usage ?? {}));
                 currentSpan.setAttribute("gen_ai.response.cost", cost);
             }
 
             totalTokenCounter.add(totalTokens, { "gen_ai.request.model": model });
-            inputTokenCounter.add(resp.usage?.promptTokens ?? 0, { "gen_ai.request.model": model });
-            outputTokenCounter.add(resp.usage?.completionTokens ?? 0, { "gen_ai.request.model": model });
-            cacheTokenCounter.add(resp.usage?.promptTokensDetails?.cachedTokens ?? 0, { "gen_ai.request.model": model });
+            inputTokenCounter.add(usage?.promptTokens ?? 0, { "gen_ai.request.model": model });
+            outputTokenCounter.add(usage?.completionTokens ?? 0, { "gen_ai.request.model": model });
+            cacheTokenCounter.add(usage?.promptTokensDetails?.cachedTokens ?? 0, { "gen_ai.request.model": model });
             priceCounter.add(cost, { "gen_ai.request.model": model });
 
             tokenHistogram.record(totalTokens, { "gen_ai.request.model": model });
@@ -178,12 +178,55 @@ export function withTraceRequest<F extends ChatCompletionFn<F>>(fn: F) {
             recordDuration("ok");
         };
 
+        const reportResponse = (resp: ChatResult) => {
+            reportUsage(resp.usage, resp.id, resp.model, resp.choices[0]?.finishReason ?? undefined);
+        };
+
         const reportError = (error: any) => {
             errorCounter.add(1, {
                 "gen_ai.request.model": model,
                 "error.type": error?.name ?? "unknown",
             });
-            recordDuration("error");
+            currentSpan?.setStatus({ code: SpanStatusCode.ERROR, message: error?.message ?? String(error) });
+        };
+
+        const observeResponse = (res: unknown): unknown => {
+            if (!isReadableStream<ChatStreamChunk>(res)) {
+                reportResponse(res as ChatResult);
+                return res;
+            }
+
+            let latestUsage: ChatResult['usage'];
+            let responseId: string | undefined;
+            let responseModel: string | undefined;
+            let finishReason: string | undefined;
+            let streamError: Error | undefined;
+
+            return observeReadableStream(res, {
+                onChunk: (chunk) => {
+                    responseId = chunk.id;
+                    responseModel = chunk.model;
+                    latestUsage = chunk.usage ?? latestUsage;
+                    finishReason = chunk.choices[0]?.finishReason ?? finishReason;
+                    if (chunk.error) {
+                        streamError = new Error(chunk.error.message);
+                        streamError.name = String(chunk.error.code);
+                    }
+                },
+                onComplete: () => {
+                    if (streamError) {
+                        reportError(streamError);
+                        recordDuration("error");
+                    } else {
+                        reportUsage(latestUsage, responseId, responseModel, finishReason);
+                    }
+                },
+                onError: (error) => {
+                    reportError(error);
+                    recordDuration("error");
+                },
+                onCancel: () => recordDuration("cancelled"),
+            });
         };
 
         let response: ReturnType<F>;
@@ -195,15 +238,13 @@ export function withTraceRequest<F extends ChatCompletionFn<F>>(fn: F) {
         }
 
         if (response instanceof Promise) {
-            response = response.then((res) => {
-                reportResponse(res as ChatResult);
-                return res;
-            }).catch((error) => {
+            response = response.then(observeResponse).catch((error) => {
                 reportError(error);
+                recordDuration("error");
                 throw error;
             }) as ReturnType<F>;
         } else {
-            reportResponse(response as ChatResult);
+            response = observeResponse(response) as ReturnType<F>;
         }
 
         return response;
@@ -213,35 +254,54 @@ export function withTraceRequest<F extends ChatCompletionFn<F>>(fn: F) {
 export function withTrace<F extends (...args: any[]) => any>(spanName: string, fn: F) {
     return ((...args: Parameters<F>) => {
         return root_tracer.startActiveSpan(spanName, (span) => {
+            let spanEnded = false;
+            const finishSpan = (error?: unknown) => {
+                if (spanEnded) return;
+                spanEnded = true;
+                if (error !== undefined) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    span.recordException(error instanceof Error ? error : message);
+                    span.setStatus({ code: SpanStatusCode.ERROR, message });
+                } else {
+                    span.setStatus({ code: SpanStatusCode.OK });
+                }
+                span.end();
+            };
+
             let result: any;
             try {
                 result = fn(...args);
-            } catch (error: any) {
-                span.recordException(error);
-                span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
-                span.end();
+            } catch (error) {
+                finishSpan(error);
                 throw error;
             }
 
             if (result instanceof Promise) {
-                // async: don't end the span until the promise settles
                 return result
                     .then((res) => {
-                        span.setStatus({ code: SpanStatusCode.OK });
+                        if (isReadableStream(res)) {
+                            return observeReadableStream(res, {
+                                onComplete: () => finishSpan(),
+                                onError: (error) => finishSpan(error),
+                                onCancel: () => finishSpan(),
+                            });
+                        }
+                        finishSpan();
                         return res;
                     })
                     .catch((error) => {
-                        span.recordException(error);
-                        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+                        finishSpan(error);
                         throw error;
-                    })
-                    .finally(() => {
-                        span.end();
                     });
             } else {
-                // sync: end the span immediately
-                span.setStatus({ code: SpanStatusCode.OK });
-                span.end();
+                if (isReadableStream(result)) {
+                    return observeReadableStream(result, {
+                        onComplete: () => finishSpan(),
+                        onError: (error) => finishSpan(error),
+                        onCancel: () => finishSpan(),
+                    });
+                }
+                finishSpan();
                 return result;
             }
         });

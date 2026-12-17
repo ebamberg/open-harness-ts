@@ -1,5 +1,5 @@
 export { withRetryOnError } from './harness/harness.js';
-export type { ChatCompletionFn, NonStreamingChatCompletionRequest } from './harness/types.js';
+export type { ChatCompletionFn, ChatCompletionRequest, NonStreamingChatCompletionRequest } from './harness/types.js';
 export {
   initOpenTelemetry,
   root_meter,

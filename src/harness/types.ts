@@ -1,10 +1,8 @@
 import { SendChatCompletionRequestRequest } from '@openrouter/sdk/models/operations/sendchatcompletionrequest.js';
 import { RequestOptions } from '@openrouter/sdk/lib/sdks.js';
 
-/**
- * A chat completion request restricted to non-streaming calls
- * (`chatRequest.stream` must be `false` or omitted).
- */
+export type ChatCompletionRequest = SendChatCompletionRequestRequest;
+
 export type NonStreamingChatCompletionRequest = SendChatCompletionRequestRequest & {
     chatRequest: {
         stream?: false | undefined;
@@ -12,12 +10,10 @@ export type NonStreamingChatCompletionRequest = SendChatCompletionRequestRequest
 };
 
 /**
- * Signature of a function that performs a single non-streaming chat completion call,
- * e.g. the OpenRouter SDK's `sendChatCompletionRequest`. Used as a generic bound so
- * wrapper/decorator functions (retry, tracing, ...) can preserve the wrapped
- * function's return type.
+ * Signature of a chat completion call, including streaming and non-streaming
+ * requests. Used as a generic bound so wrappers preserve the wrapped return type.
  */
 export type ChatCompletionFn<F extends (...args: any) => any> = (
-    request: NonStreamingChatCompletionRequest,
+    request: ChatCompletionRequest,
     options?: RequestOptions,
 ) => ReturnType<F>;
