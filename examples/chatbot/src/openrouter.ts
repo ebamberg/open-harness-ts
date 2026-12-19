@@ -5,13 +5,11 @@ import { z } from 'zod';
 import { ChatMessages, ChatToolCall, ChatToolMessage } from '@openrouter/sdk/models';
 import { executeTool, ToolDefinition, toOpenRouterTool } from './tools/tools.js';
 import { withMaxTurns, withRetryOnError, withTrace, withTraceRequest, log } from 'open-harness-ts';
-import type { TurnOutcome } from 'open-harness-ts';
+import { Result } from 'open-harness-ts';
 import { add_to_history, with_history_lock } from './chathistory/chathistory.js';
 
-// const model = "openai/gpt-4o-mini"; // doesn't follows rules in the okf files+system prompt.
-// const model = "google/gemini-3-flash-preview"; // good but structured output fails often
+
 const model = "google/gemini-3.5-flash"
-// const model = "qwen/qwen3.8-27b"; // doesn't work at all
 const TEMPERATURE = 0.1;
 const MAX_TURNS = 20;
 
@@ -50,7 +48,7 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
         const tools_schemas = tools.map(toOpenRouterTool);
         add_to_history({ role: 'user', content: prompt }, targetHistory);
 
-        const runTurn = withMaxTurns(MAX_TURNS, async (_turn): Promise<TurnOutcome<Type>> => {
+        const runTurn = withMaxTurns(MAX_TURNS, async (_turn): Promise<Result<Type>> => {
             const response: SendChatCompletionRequestResponse = await send_chat_request({
                 chatRequest: {
                     model: model,
@@ -92,7 +90,7 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
                         }, targetHistory);
                     }
                 }
-                return { done: false };
+                return Result.continue();
             } else if (finishReason === 'stop') {
                 if (typeof responseMessage.content !== 'string') {
                     throw new LLMError('Expected the LLM response content to be a JSON string');
@@ -100,7 +98,7 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
                 const parsedResponse = outputSchema.parse(JSON.parse(responseMessage.content));
                 log.success('LLM', 'final answer:');
                 log.json(parsedResponse);
-                return { done: true, value: parsedResponse };
+                return Result.ok(parsedResponse);
             } else {
                 throw new LLMError(`unhandled finishReason: ${finishReason}`);
             }

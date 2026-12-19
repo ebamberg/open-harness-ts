@@ -1,4 +1,4 @@
-import { initOpenTelemetry, withTrace, withTraceRequest, log, withRetryOnError } from 'open-harness-ts';
+import { initOpenTelemetry, withTrace, withTraceRequest, log, withRetryOnError, withMaxTurns, Result} from 'open-harness-ts';
 import { OpenRouter } from '@openrouter/sdk';
 
 import dotenv from 'dotenv';
@@ -64,6 +64,14 @@ async function main() {
         log.info("App", "Skipping OpenRouter example; set OPENROUTER_API_KEY to run it.");
     }
 
+    // Sixth example: max turnes wrapper
+    await withMaxTurns(3, async (turn, task: string) => {
+        log.info("App", `Turn ${turn}: ${task}`);
+        if (turn < 3) return Result.continue();
+        return Result.ok(`Completed: ${task}`);
+    })("Prepare the report").catch((error: Error) => {
+        log.error("App", `Gave up after max turns: ${error}`);
+    });
 }
 
 
