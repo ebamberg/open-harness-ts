@@ -1,4 +1,4 @@
-import { initOpenTelemetry, withTrace, withTraceRequest, log, withRetryOnError, withMaxTurns, Result} from 'open-harness-ts';
+import { initOpenTelemetry, withTrace, withTraceRequest, log, withRetryOnError, withMaxTurns, withTimeBudget, Result} from 'open-harness-ts';
 import { OpenRouter } from '@openrouter/sdk';
 
 import dotenv from 'dotenv';
@@ -72,6 +72,27 @@ async function main() {
     })("Prepare the report").catch((error: Error) => {
         log.error("App", `Gave up after max turns: ${error}`);
     });
+
+    // Seventh example: time budget wrapper with an argument
+    const budgeted_response = await withTimeBudget(1000, async ({ remainingMs }, task: string) => {
+        log.info("App", `Starting within ${remainingMs()}ms: ${task}`);
+        return do_deterministic(task);
+    })("Complete the task").catch((error: Error) => {
+        log.error("App", `Task exceeded its time budget: ${error}`);
+    });
+    log.info("App", `Time-budget response: ${budgeted_response}`);
+
+    // Eighth example: one time budget shared across all turns
+    const bounded_response = await withTimeBudget(5000, async ({ remainingMs }, task: string) =>
+        withMaxTurns(3, async (turn) => {
+            log.info("App", `Turn ${turn}, ${remainingMs()}ms remain: ${task}`);
+            if (turn < 3) return Result.continue();
+            return Result.ok(await do_deterministic(task));
+        })()
+    )("Prepare the report").catch((error: Error) => {
+        log.error("App", `Task failed within its time budget: ${error}`);
+    });
+    log.info("App", `Turn and time-budget response: ${JSON.stringify(bounded_response)}`);
 }
 
 
