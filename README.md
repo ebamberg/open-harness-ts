@@ -3,6 +3,18 @@
 Reusable retry, execution-budget, and OpenTelemetry instrumentation for generative AI applications.
 Currenty supporting openrouter sdk as this is a private project which I uses for experiments. Feel free to extend and contribute.
 
+## Getting Started Coverage
+
+The runnable getting-started example demonstrates:
+
+- Deterministic calls, tracing, retries, and traced retry workflows
+- OpenRouter chat completion requests
+- Parameterized multi-turn workflows with typed outcomes and maximum-turn limits
+- Operation-wide time budgets and composition with turn limits
+- Grafana dashboards for LLM cost and tokens, performance bottlenecks, and retry stability
+
+The Grafana dashboards are provisioned by the Docker Compose observability stack.
+
 ```sh
 npm install open-harness-ts
 ```

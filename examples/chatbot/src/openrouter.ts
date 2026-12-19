@@ -4,7 +4,7 @@ import { SendChatCompletionRequestResponse } from '@openrouter/sdk/models/operat
 import { z } from 'zod';
 import { ChatMessages, ChatToolCall, ChatToolMessage } from '@openrouter/sdk/models';
 import { executeTool, ToolDefinition, toOpenRouterTool } from './tools/tools.js';
-import { withMaxTurns, withRetryOnError, withTrace, withTraceRequest, log } from 'open-harness-ts';
+import { withMaxTurns, withRetryOnError, withTimeBudget, withTrace, withTraceRequest, log } from 'open-harness-ts';
 import { Result } from 'open-harness-ts';
 import { add_to_history, with_history_lock } from './chathistory/chathistory.js';
 
@@ -12,6 +12,7 @@ import { add_to_history, with_history_lock } from './chathistory/chathistory.js'
 const model = "google/gemini-3.5-flash"
 const TEMPERATURE = 0.1;
 const MAX_TURNS = 20;
+const REQUEST_TIME_BUDGET_MS = 60_000;
 
 
 export const client = new OpenRouter({
@@ -49,23 +50,26 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
         add_to_history({ role: 'user', content: prompt }, targetHistory);
 
         const runTurn = withMaxTurns(MAX_TURNS, async (_turn): Promise<Result<Type>> => {
-            const response: SendChatCompletionRequestResponse = await send_chat_request({
-                chatRequest: {
-                    model: model,
-                    messages: targetHistory,
-                    temperature: TEMPERATURE,
-                    responseFormat: {
-                        type: 'json_schema',
-                        jsonSchema: {
-                            name: output_typename,
-                            strict: true,
-                            schema: my_schema,
+            const response: SendChatCompletionRequestResponse = await withTimeBudget(
+                REQUEST_TIME_BUDGET_MS,
+                async ({ signal }) => send_chat_request({
+                    chatRequest: {
+                        model: model,
+                        messages: targetHistory,
+                        temperature: TEMPERATURE,
+                        responseFormat: {
+                            type: 'json_schema',
+                            jsonSchema: {
+                                name: output_typename,
+                                strict: true,
+                                schema: my_schema,
+                            },
                         },
+                        tools: tools_schemas,
+                        toolChoice: 'auto',
                     },
-                    tools: tools_schemas,
-                    toolChoice: 'auto',
-                },
-            });
+                }, { signal }),
+            )();
 
             if (!('choices' in response)) {
                 throw new LLMError('Expected a non-streaming chat completion response');
@@ -104,7 +108,9 @@ export async function call_llm<Type>(targetHistory: ChatMessages[], prompt: stri
             }
         });
 
-        return runTurn();
+        const result = await runTurn();
+        if ('value' in result) return result.value;
+        throw new LLMError('LLM turn loop ended without a final result');
     });
 }
 
