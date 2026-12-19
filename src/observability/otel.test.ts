@@ -68,6 +68,14 @@ describe('chat completion wrappers', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it('retries callbacks with arbitrary arguments', async () => {
+    const format = vi.fn((message: string, count: number) => `${message}:${count}`);
+    const wrapped = withRetryOnError(format, 0);
+
+    await expect(wrapped('hello', 3)).resolves.toBe('hello:3');
+    expect(format).toHaveBeenCalledWith('hello', 3);
+  });
+
   it('forwards streamed chunks until completion', async () => {
     const chunk = {
       id: 'response-2',

@@ -48,24 +48,35 @@ Call `shutdownOpenTelemetry()` during application shutdown when the process life
 
 ## Getting Started Examples
 
-The [`examples/getting-started`](examples/getting-started) folder contains runnable examples in [`src/main.ts`](examples/getting-started/src/main.ts), including tracing a deterministic function:
+The [`examples/getting-started`](examples/getting-started) folder contains runnable examples in [`src/main.ts`](examples/getting-started/src/main.ts). Trace and retry a simple function:
+
+Run either example from the repository root:
+
+```sh
+npm run start --workspace open-harness-ts-getting-started-example
+npm run start --workspace open-harness-ts-chatbot-example
+```
 
 ```ts
 async function echo(message: string): Promise<string> {
   return `You said: ${message}`;
 }
 
-const response = await withTrace('deterministic echo', echo)('Hello, world!');
+const message = 'Hello, world!';
+const retriedEcho = withRetryOnError(echo);
+const response = await retriedEcho(message);
+
+const tracedAndRetriedEcho = withTrace('combined echo and retry', retriedEcho);
+const combinedResponse = await tracedAndRetriedEcho(message);
 ```
 
-The [`examples/chatbot`](examples/chatbot) folder demonstrates a complete chatbot. Its [`src/openrouter.ts`](examples/chatbot/src/openrouter.ts) wraps the OpenRouter client method with retry and tracing:
+When `OPENROUTER_API_KEY` is set, the getting-started example also wraps the OpenRouter client's `chat.send` method:
 
 ```ts
+const client = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
 const sendChatRequest = withTrace(
-  'chat completion',
-  withRetryOnError(
-    withTraceRequest(client.chat.send.bind(client.chat)),
-  ),
+  'OpenRouter chat completion',
+  withRetryOnError(withTraceRequest(client.chat.send.bind(client.chat))),
 );
 
 const response = await sendChatRequest({
@@ -75,3 +86,5 @@ const response = await sendChatRequest({
   },
 });
 ```
+
+The [`examples/chatbot`](examples/chatbot) folder demonstrates a complete chatbot using the same client wrapper pattern.

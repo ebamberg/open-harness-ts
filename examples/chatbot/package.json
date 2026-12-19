@@ -1,5 +1,5 @@
 {
-  "name": "open-harness-ts-getting-started-example",
+  "name": "open-harness-ts-chatbot-example",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@openrouter/sdk": "^1.2.71",
-    "open-harness-ts": "file:../..",
+    "open-harness-ts": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
