@@ -13,11 +13,14 @@ async function do_deterministic(message :string) : Promise<string> {
     return "You said: " + message;
 }
 
+async function do_deterministic_throws(message :string) : Promise<string> {
+    throw new Error("Simulated error") ;
+}
 
 async function main() {
 
     log.info("App", "starting typescript example.......");
-    // init the open telemetry tracing for these examples
+    // init the open telemetry tracing for these examples, the funnction also registeres a shutdown hook to flush and close the telemetry exporter when the process exits.
     initOpenTelemetry("Open-harness-ts-getting-started-example","0.0.1");
 
     // First example: a simple deterministic echo function
@@ -30,12 +33,15 @@ async function main() {
     log.info("App", `Traced response: ${traced_response}`);
 
     // Third example: retry a simple function.
-    const retried_response = await withRetryOnError(do_deterministic)(message);
+    const retried_response = await withRetryOnError(do_deterministic_throws)(message);
     log.info("App", `Retried response: ${retried_response}`);
 
     // Fourth example: trace the full retry operation.
-    const traced_and_retried_call = withTrace("combined echo and retry", withRetryOnError(do_deterministic));
-    const combined_response = await traced_and_retried_call(message);
+    const traced_and_retried_call = withTrace("combined echo and retry", withRetryOnError(do_deterministic_throws));
+    const combined_response = await traced_and_retried_call(message).catch((error: Error) => {
+        log.error("App", `Gave up after retries: ${error}`);
+    });
+
     log.info("App", `Combined response: ${combined_response}`);
 
     // Fifth example: wrap and call the OpenRouter client method when an API key is configured.
@@ -50,6 +56,8 @@ async function main() {
                 model: "openai/gpt-4o-mini",
                 messages: [{ role: "user", content: message }],
             },
+        }).catch((error: Error) => {
+            log.error("App", `Gave up after retries: ${error}`);
         });
         log.info("App", `OpenRouter response: ${JSON.stringify(llm_response)}`);
     } else {
@@ -59,7 +67,7 @@ async function main() {
 }
 
 
-main().catch((error: unknown) => {
+main().catch((error: Error) => {
   console.error("examples stopped unexpectedly.", error);
   process.exit(1);
 });
