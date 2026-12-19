@@ -1,6 +1,7 @@
 # open-harness-ts
 
-Reusable retry and OpenTelemetry instrumentation for generative AI applications.
+Reusable retry, execution-budget, and OpenTelemetry instrumentation for generative AI applications.
+Currenty supporting openrouter sdk as this is a private project which I uses for experiments. Feel free to extend and contribute.
 
 ```sh
 npm install open-harness-ts
@@ -10,7 +11,7 @@ Initialize telemetry once when the application starts, then wrap the OpenRouter 
 
 ```ts
 import { OpenRouter } from '@openrouter/sdk';
-import { initOpenTelemetry, withRetryOnError, withTrace, withTraceRequest } from 'open-harness-ts';
+import { initOpenTelemetry, withMaxTurns, withRetryOnError, withTimeBudget, withTrace, withTraceRequest } from 'open-harness-ts';
 
 initOpenTelemetry('my-service', '1.0.0');
 
@@ -20,6 +21,10 @@ const sendChatRequest = withTrace(
   withRetryOnError(withTraceRequest(client.chat.send.bind(client.chat))),
 );
 ```
+
+`withMaxTurns(maxTurns, runTurn)` runs a turn callback with 1-based turn numbers. Return `{ done: false }` to continue or `{ done: true, value }` to finish; exhausting the limit throws `MaxTurnsExceededError`.
+
+`withTimeBudget(budgetMs, run)` applies one deadline to the entire wrapped async operation. The callback receives an `AbortSignal` and `remainingMs()` accessor. Pass the signal to each cancellable SDK request, for example `sendChatRequest(request, { signal })`. The wrapper rejects with `TimeBudgetExceededError` when the deadline expires; operations that ignore the signal cannot be forcibly stopped.
 
 For streaming requests, iterate the returned stream normally:
 
@@ -40,3 +45,33 @@ for await (const chunk of stream) {
 Streaming telemetry follows consumption through completion, errors, or cancellation. Retries apply only before the stream is returned; the wrapper does not restart a stream after it has begun yielding chunks.
 
 Call `shutdownOpenTelemetry()` during application shutdown when the process lifecycle is managed by the host. The chatbot in [`examples/chatbot`](examples/chatbot) demonstrates the library in a runnable application.
+
+## Getting Started Examples
+
+The [`examples/getting-started`](examples/getting-started) folder contains runnable examples in [`src/main.ts`](examples/getting-started/src/main.ts), including tracing a deterministic function:
+
+```ts
+async function echo(message: string): Promise<string> {
+  return `You said: ${message}`;
+}
+
+const response = await withTrace('deterministic echo', echo)('Hello, world!');
+```
+
+The [`examples/chatbot`](examples/chatbot) folder demonstrates a complete chatbot. Its [`src/openrouter.ts`](examples/chatbot/src/openrouter.ts) wraps the OpenRouter client method with retry and tracing:
+
+```ts
+const sendChatRequest = withTrace(
+  'chat completion',
+  withRetryOnError(
+    withTraceRequest(client.chat.send.bind(client.chat)),
+  ),
+);
+
+const response = await sendChatRequest({
+  chatRequest: {
+    model: 'your-model',
+    messages: [{ role: 'user', content: 'Hello' }],
+  },
+});
+```

@@ -1,0 +1,22 @@
+{
+  "name": "open-harness-ts-getting-started-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@openrouter/sdk": "^1.2.71",
+    "dotenv": "^18.0.10",
+    "open-harness-ts": "file:../..",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.12"
+  },
+  "allowScripts": {
+    "@openrouter/sdk": true,
+    "esbuild": true
+  }
+}
