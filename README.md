@@ -34,54 +34,6 @@ const sendChatRequest = withTrace(
 );
 ```
 
-`withMaxTurns(maxTurns, runTurn)` runs a turn callback with 1-based turn numbers. Return `Result.continue()` to run another turn or `Result.ok(value)` to finish; returning `Result.error(error)` throws that error, and exhausting the limit throws `MaxTurnsExceededError`.
-
-```ts
-const runTask = withMaxTurns(3, async (turn, task: string) => {
-  console.log(`Turn ${turn}: ${task}`);
-  if (turn < 3) {
-    return Result.continue();
-  }
-
-  return Result.ok(`Completed: ${task}`);
-});
-
-const result = await runTask('Prepare the report');
-console.log(result);
-```
-
-`withTimeBudget(budgetMs, run)` applies one deadline to the entire wrapped async operation. The callback receives an `AbortSignal` and `remainingMs()` accessor. Pass the signal to each cancellable SDK request, for example `sendChatRequest(request, { signal })`. The wrapper rejects with `TimeBudgetExceededError` when the deadline expires; operations that ignore the signal cannot be forcibly stopped.
-
-```ts
-const runWithinBudget = withTimeBudget(1000, async ({ remainingMs }, task: string) => {
-  console.log(`Starting with ${remainingMs()}ms: ${task}`);
-  return `Completed: ${task}`;
-});
-
-const result = await runWithinBudget('Complete the task');
-console.log(result);
-```
-
-To combine the wrappers, put `withTimeBudget` outside `withMaxTurns` for one shared deadline across all turns:
-
-```ts
-const runTaskWithLimit = withTimeBudget(5000, async ({ remainingMs }, task: string) =>
-  withMaxTurns(3, async (turn) => {
-    console.log(`Turn ${turn}, ${remainingMs()}ms remain: ${task}`);
-    if (turn < 3) {
-      return Result.continue();
-    }
-
-    return Result.ok(`Completed: ${task}`);
-  })()
-);
-
-const result = await runTaskWithLimit('Prepare the report');
-console.log(result);
-```
-
-If you reverse the nesting and put `withTimeBudget` inside the turn callback, each turn gets a new budget.
-
 For streaming requests, iterate the returned stream normally:
 
 ```ts
@@ -144,3 +96,53 @@ const response = await sendChatRequest({
 ```
 
 The [`examples/chatbot`](examples/chatbot) folder demonstrates a complete chatbot using the same client wrapper pattern.
+
+## Turn and Time Budgets
+
+`withMaxTurns(maxTurns, runTurn)` runs a turn callback with 1-based turn numbers. Return `Result.continue()` to run another turn or `Result.ok(value)` to finish; returning `Result.error(error)` throws that error, and exhausting the limit throws `MaxTurnsExceededError`.
+
+```ts
+const runTask = withMaxTurns(3, async (turn, task: string) => {
+  console.log(`Turn ${turn}: ${task}`);
+  if (turn < 3) {
+    return Result.continue();
+  }
+
+  return Result.ok(`Completed: ${task}`);
+});
+
+const result = await runTask('Prepare the report');
+console.log(result);
+```
+
+`withTimeBudget(budgetMs, run)` applies one deadline to the entire wrapped async operation. The callback receives an `AbortSignal` and `remainingMs()` accessor. Pass the signal to each cancellable SDK request, for example `sendChatRequest(request, { signal })`. The wrapper rejects with `TimeBudgetExceededError` when the deadline expires; operations that ignore the signal cannot be forcibly stopped.
+
+```ts
+const runWithinBudget = withTimeBudget(1000, async ({ remainingMs }, task: string) => {
+  console.log(`Starting with ${remainingMs()}ms: ${task}`);
+  return `Completed: ${task}`;
+});
+
+const result = await runWithinBudget('Complete the task');
+console.log(result);
+```
+
+To combine the wrappers, put `withTimeBudget` outside `withMaxTurns` for one shared deadline across all turns:
+
+```ts
+const runTaskWithLimit = withTimeBudget(5000, async ({ remainingMs }, task: string) =>
+  withMaxTurns(3, async (turn) => {
+    console.log(`Turn ${turn}, ${remainingMs()}ms remain: ${task}`);
+    if (turn < 3) {
+      return Result.continue();
+    }
+
+    return Result.ok(`Completed: ${task}`);
+  })()
+);
+
+const result = await runTaskWithLimit('Prepare the report');
+console.log(result);
+```
+
+If you reverse the nesting and put `withTimeBudget` inside the turn callback, each turn gets a new budget.
